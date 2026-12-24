@@ -20,9 +20,24 @@ nav{display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom));backgro
 dialog{margin:auto auto 0;width:100%;max-width:600px;max-height:92dvh;border:0;border-radius:22px 22px 0 0;background:var(--bg);color:var(--fg);padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 dialog>*{margin-bottom:10px}dialog::backdrop{background:#0009}#toast{position:fixed;bottom:100px;left:16px;right:16px;background:var(--fg);color:var(--bg);padding:12px;border-radius:12px;text-align:center;display:none;z-index:2000}
 [hidden]{display:none!important}label{display:block;color:var(--dim)}
+
+.speed-card{background:linear-gradient(145deg,#242830,#171a20);border:1px solid #343943;border-radius:24px;padding:16px 14px 14px;overflow:hidden;box-shadow:0 14px 34px #0003}
+.speed-head{display:flex;align-items:center;justify-content:space-between;color:var(--dim);font-size:11px;font-weight:800;letter-spacing:1.5px;padding:0 4px}
+.speed-live{display:flex;align-items:center;gap:6px;color:#8fd8a8;font-size:10px;letter-spacing:.8px}
+.speed-live:before{content:'';width:7px;height:7px;border-radius:50%;background:#38cf78;box-shadow:0 0 10px #38cf78}
+.gauge-wrap{position:relative;max-width:390px;margin:2px auto -2px;width:100%}
+#gauge{display:block;width:100%;overflow:visible}
+#gauge-track{fill:none;stroke:#414650;stroke-width:13;stroke-linecap:round}
+#gauge-progress{fill:none;stroke:var(--gauge-color,#ff7a1a);stroke-width:13;stroke-linecap:round;stroke-dasharray:352;stroke-dashoffset:352;filter:drop-shadow(0 0 5px var(--gauge-color,#ff7a1a));transition:stroke .55s ease,filter .55s ease,stroke-dashoffset .35s ease}
+#gauge-needle{stroke:#f7f8fa;stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 1px 4px #fff7);transform-origin:150px 145px;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+#gauge-hub{fill:var(--gauge-color,#ff7a1a);stroke:#fff;stroke-width:2;transition:fill .55s ease}
+.gauge-number{position:absolute;left:0;right:0;top:53%;transform:translateY(-50%);text-align:center;font-size:clamp(54px,16vw,76px);font-weight:850;line-height:1;letter-spacing:-3px;color:#fff;font-variant-numeric:tabular-nums;text-shadow:0 3px 18px #0008}
+.gauge-unit{display:block;margin-top:7px;color:#aeb4bf;font-size:11px;font-weight:750;letter-spacing:2px}
+.gauge-scale{fill:#9299a5;font-size:10px;font-weight:700;letter-spacing:.4px}
+:root.light .speed-card{background:linear-gradient(145deg,#303640,#1e2229);color:#fff}
 </style></head><body><main>
-<section id="view-home" class="on"><div id="status">Ready to ride</div><div id="warn" role="alert"></div><div id="slot-home"></div>
-<div class="grid"><div class="card"><small id="dl">Distance</small><div class="big" id="dist">0.00</div></div><div class="card"><small id="sl">Speed</small><div class="big" id="spd">0</div></div>
+<section id="view-home" class="on"><div id="status">Ready to ride</div><div id="warn" role="alert"></div><div class="speed-card"><div class="speed-head"><span>MOTOLOG · PERFORMANCE</span><span class="speed-live">LIVE GPS</span></div><div class="gauge-wrap"><svg id="gauge" viewBox="0 0 300 190" role="img" aria-label="Live motorcycle speedometer"><path id="gauge-track" d="M 38 145 A 112 112 0 0 0 262 145"/><path id="gauge-progress" d="M 38 145 A 112 112 0 0 0 262 145"/><g class="gauge-scale"><text x="31" y="165">0</text><text x="143" y="22" text-anchor="middle">90</text><text x="263" y="165" text-anchor="end">180</text></g><line id="gauge-needle" x1="150" y1="145" x2="150" y2="49"/><circle id="gauge-hub" cx="150" cy="145" r="7"/></svg><div class="gauge-number"><span id="spd">0</span><span class="gauge-unit" id="speed-unit">KM/H</span></div></div></div>
+<div class="grid"><div class="card"><small id="dl">Distance</small><div class="big" id="dist">0.00</div></div>
 <div class="card"><small>Moving time</small><div class="big" id="mov">0:00:00</div></div><div class="card"><small>Total time</small><div class="big" id="tot">0:00:00</div></div></div>
 <button class="go" id="main">START RIDE</button><div class="row"><button id="pause" hidden>Pause</button><button id="pin">📍 PIN THIS LOCATION</button></div>
 <div class="card"><small>Start</small><div id="startinfo">Not started</div><small>Current position</small><div id="pos">Waiting for GPS</div></div></section>
