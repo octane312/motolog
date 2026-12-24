@@ -12,6 +12,8 @@ const persist=()=>{if(ride&&db&&!finishing){saveAt=Date.now();put('kv',ride).cat
 
 /* formatting */
 const dv=m=>(m/(S.du==='km'?1000:1609.344)).toFixed(2), sv=ms=>Math.round(ms*(S.su==='kmh'?3.6:2.23694)), su=()=>S.su==='kmh'?'km/h':'mph';
+function gaugeColor(speed){if(speed>=75)return '#ef4444';if(speed<40)return '#ff7a1a';const t=(speed-40)/35,a=[255,122,26],b=[245,211,74];return '#'+a.map((v,i)=>Math.round(v+(b[i]-v)*t).toString(16).padStart(2,'0')).join('')}
+function updateGauge(mps){const speed=sv(mps||0),pct=Math.max(0,Math.min(1,speed/180)),angle=-135+pct*270,color=gaugeColor(speed);const arc=$('gauge-progress'),needle=$('gauge-needle'),hub=$('gauge-hub');if(!arc||!needle||!hub)return;arc.style.stroke=color;arc.style.strokeDashoffset=String(352*(1-pct));arc.style.filter='drop-shadow(0 0 6px '+color+')';needle.style.transform='rotate('+angle+'deg)';hub.style.fill=color;$('speed-unit').textContent=su().toUpperCase();}
 const hms=ms=>{const s=Math.floor(ms/1000);return `${Math.floor(s/3600)}:${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`};
 const ll=p=>`${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`, when=t=>new Date(t).toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
 function toast(m){const t=$('toast');($('sheet').open?$('sheet'):document.body).append(t);t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',3000)}
@@ -21,7 +23,7 @@ async function placeName(p){try{const c=new AbortController();setTimeout(()=>c.a
 
 /* maps */
 const tiles=m=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
-const mapEl=document.createElement('div');mapEl.id='map';$('slot-home').replaceWith(mapEl);
+const mapEl=$('map');
 const map=L.map(mapEl).setView([20.6,78.9],5);tiles(map);
 const trail=L.layerGroup().addTo(map), pinLayer=L.layerGroup().addTo(map), me=L.circleMarker([0,0],{radius:8,color:'#fff',fillColor:'#2f8cff',fillOpacity:1});
 map.on('dragstart',()=>follow=false);
@@ -43,7 +45,7 @@ function onFix(g){
     if(dt>30&&ride)ride.gap=true}
   v=v||0;prev=last=p;warn('');
   me.setLatLng(p).addTo(map);if(follow)map.setView(p,Math.max(map.getZoom(),16));
-  $('pos').textContent=`${ll(p)} (±${Math.round(p.acc)} m)`;$('spd').textContent=sv(v);
+  $('pos').textContent=`${ll(p)} (±${Math.round(p.acc)} m)`;$('spd').textContent=sv(v);updateGauge(v);
   if(!ride)return;
   if(!ride.start_p){ride.start_p=p;const r=ride;placeName(p).then(n=>{r.startPlace=n;persist();paint()})}
   const th=S.sens/3.6;
@@ -58,7 +60,7 @@ function onFix(g){
   if(Date.now()-saveAt>3000)persist();paint();
 }
 setInterval(()=>{const now=Date.now(),dt=now-tickAt;tickAt=now;
-  if(last&&now-last.t>Math.max(15000,S.delay*1000)){moving=false;fastHits=0;$('spd').textContent=0;if(ride)warn('No recent GPS fix. Moving timer paused.')}
+  if(last&&now-last.t>Math.max(15000,S.delay*1000)){moving=false;fastHits=0;$('spd').textContent=0;updateGauge(0);if(ride)warn('No recent GPS fix. Moving timer paused.')}
   if(ride&&moving&&!ride.manual&&dt<5000)ride.moving+=dt;
   if(ride&&now-saveAt>5000)persist();paint()},1000);
 
@@ -67,7 +69,7 @@ function paint(){
   const st=$('status'),on=ride&&moving&&!ride.manual;st.className=ride?(on?'active':'paused'):'';
   st.textContent=!ride?'Ready to ride':on?'RIDE ACTIVE':ride.manual?'RIDE PAUSED (manual)':'RIDE PAUSED';
   $('dl').textContent=`Distance (${S.du})`;$('sl').textContent=`Speed (${su()})`;
-  $('dist').textContent=dv(ride?.dist||0);$('mov').textContent=hms(ride?.moving||0);$('tot').textContent=hms(ride?Date.now()-ride.start:0);
+  $('dist').textContent=dv(ride?.dist||0);$('mov').textContent=hms(ride?.moving||0);updateGauge(last?.speed>=0&&last?.speed!==null?last.speed:0);$('tot').textContent=hms(ride?Date.now()-ride.start:0);
   $('main').textContent=ride?'FINISH RIDE':'START RIDE';$('pause').hidden=!ride;$('pause').textContent=ride?.manual?'Resume':'Pause';
   $('startinfo').textContent=ride?`${when(ride.start)}, ${ride.startPlace||'locating…'}`:'Not started';
 }
@@ -130,7 +132,7 @@ Object.keys(S).forEach(k=>{$(k).value=S[k];$(k).onchange=e=>{S[k]=e.target.value
 $('ask').onclick=()=>navigator.geolocation.getCurrentPosition(g=>{$('perm').textContent='granted';onFix(g)},gpsError,{enableHighAccuracy:true});
 navigator.permissions?.query({name:'geolocation'}).then(s=>{$('perm').textContent=s.state;s.onchange=()=>$('perm').textContent=s.state}).catch(()=>{});
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{const v=b.dataset.v;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='view-'+v));
-  if(v==='home')$('warn').after(mapEl);if(v==='map')$('view-map').prepend(mapEl);if(v==='history')list();setTimeout(()=>map.invalidateSize(),50)});
+  if(v==='home')$('view-home').append(mapEl);if(v==='map')$('view-map').prepend(mapEl);if(v==='history')list();setTimeout(()=>map.invalidateSize(),50)});
 $('recentre').onclick=()=>{follow=true;last?map.setView(last,17):startWatch()};
 (async()=>{theme();$('main').disabled=true;
   try{db=await open();rides=await all('rides');pins=await all('pins');ride=await tx('kv','readonly',o=>o.get('current'))||null}catch{return warn('Storage unavailable. Leave Private Browsing and reload.')}
