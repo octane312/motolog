@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14161a"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png">
+<title>MotoLog</title><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#14161a;--card:#20242b;--fg:#f4f5f7;--dim:#98a0ad;--acc:#ff7a1a;color-scheme:dark}
+:root.light{--bg:#eef0f3;--card:#fff;--fg:#14161a;--dim:#596170;--acc:#c95500;color-scheme:light}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--fg);font:16px -apple-system,system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+main{flex:1;overflow:auto;padding:12px}section{display:none}section.on{display:flex;flex-direction:column;gap:10px}
+#map,#dmap{height:36dvh;min-height:220px;border-radius:18px;flex:none;z-index:0}#view-map.on{height:100%}#view-map #map{flex:1;height:auto}
+button,input,select,textarea{font:inherit;color:inherit;border:0;border-radius:14px;background:var(--card);padding:13px;width:100%}
+button{font-weight:700;min-height:52px}button:active{transform:scale(.97)}.go{background:var(--acc);color:#14161a;font-size:20px;min-height:64px}.bad{color:#ff5a5a}
+.row{display:flex;gap:10px}.card{background:var(--card);border-radius:18px;padding:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.big{font:800 34px/1.1 -apple-system,system-ui;font-variant-numeric:tabular-nums}
+small{color:var(--dim);display:block}#status{text-align:center;font-weight:800;padding:8px;border-radius:12px;background:var(--card)}
+#status.active{background:#1f9d57;color:#fff}#status.paused{background:#e0a100;color:#14161a}#warn:not(:empty){background:#a3262b;color:#fff;padding:10px;border-radius:12px}
+nav{display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--card)}nav button{background:none;color:var(--dim);font-size:13px}nav button.on{color:var(--acc)}
+dialog{margin:auto auto 0;width:100%;max-width:600px;max-height:92dvh;border:0;border-radius:22px 22px 0 0;background:var(--bg);color:var(--fg);padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+dialog>*{margin-bottom:10px}dialog::backdrop{background:#0009}#toast{position:fixed;bottom:100px;left:16px;right:16px;background:var(--fg);color:var(--bg);padding:12px;border-radius:12px;text-align:center;display:none;z-index:2000}
+[hidden]{display:none!important}label{display:block;color:var(--dim)}
+</style></head><body><main>
+<section id="view-home" class="on"><div id="status">Ready to ride</div><div id="warn" role="alert"></div><div id="slot-home"></div>
+<div class="grid"><div class="card"><small id="dl">Distance</small><div class="big" id="dist">0.00</div></div><div class="card"><small id="sl">Speed</small><div class="big" id="spd">0</div></div>
+<div class="card"><small>Moving time</small><div class="big" id="mov">0:00:00</div></div><div class="card"><small>Total time</small><div class="big" id="tot">0:00:00</div></div></div>
+<button class="go" id="main">START RIDE</button><div class="row"><button id="pause" hidden>Pause</button><button id="pin">📍 PIN THIS LOCATION</button></div>
+<div class="card"><small>Start</small><div id="startinfo">Not started</div><small>Current position</small><div id="pos">Waiting for GPS</div></div></section>
+<section id="view-map"><div class="row"><button id="recentre">◎ My location</button><button id="pin2">📍 Pin here</button></div></section>
+<section id="view-history"><div class="row"><button id="tr">Rides</button><button id="tp">Places</button></div><input id="search" placeholder="Search places by name" hidden><div id="list"></div></section>
+<section id="view-settings">
+<label>Distance unit<select id="du"><option value="km">Kilometres</option><option value="mi">Miles</option></select></label>
+<label>Speed unit<select id="su"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
+<label>Movement sensitivity<select id="sens"><option value="3">High (3 km/h)</option><option value="5">Normal (5 km/h)</option><option value="8">Low (8 km/h)</option></select></label>
+<label>Stationary delay<select id="delay"><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option><option value="120">2 minutes</option></select></label>
+<label>Appearance<select id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label>
+<div class="card">Location permission: <b id="perm">unknown</b></div><button id="ask">Check location access</button>
+<button id="csv">Export rides (CSV)</button><button id="gpx">Export rides (GPX)</button><button id="clear" class="bad">Clear ride history</button>
+<small>Keep MotoLog open with the screen on. iOS stops web GPS when the screen locks or you switch apps.</small></section>
+</main><nav><button data-v="home" class="on">Home</button><button data-v="map">Map</button><button data-v="history">History</button><button data-v="settings">Settings</button></nav>
+<dialog id="sheet"><h3>Save location</h3><small id="pc"></small><input id="pname" placeholder="Name, e.g. My Favourite Tea Shop" maxlength="60"><textarea id="pnote" placeholder="Note (optional)" rows="3"></textarea><button class="go" id="psave">Save location</button><button id="pdel" class="bad">Delete location</button><button data-close>Cancel</button></dialog>
+<dialog id="detail"><div id="dinfo"></div><div id="dmap"></div><div id="dbtn"></div><button data-close>Close</button></dialog><div id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script><script src="app.js"></script></body></html>
