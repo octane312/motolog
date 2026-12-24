@@ -1,11 +1,11 @@
 'use strict';
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let db,ride=null,pins=[],rides=[],last=null,prev=null,watch=null,follow=true,tab='rides',editing=null,lock=null,slowSince=0,fastHits=0,moving=false,tickAt=Date.now(),saveAt=0,finishing=false,currentSpeed=0;
+let db,ride=null,pins=[],rides=[],fuel=[],last=null,prev=null,watch=null,follow=true,tab='rides',editing=null,lock=null,slowSince=0,fastHits=0,moving=false,tickAt=Date.now(),saveAt=0,finishing=false,currentSpeed=0;
 const S={du:'km',su:'kmh',sens:'5',delay:'30',theme:'dark'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('motolog')||'{}'))}catch{}
 
 /* storage */
-const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('motolog',1);r.onupgradeneeded=()=>['rides','pins','kv'].forEach(n=>r.result.createObjectStore(n,{keyPath:'id'}));r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('motolog',2);r.onupgradeneeded=()=>['rides','pins','kv','fuel'].forEach(n=>{if(!r.result.objectStoreNames.contains(n))r.result.createObjectStore(n,{keyPath:'id'})});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const tx=(store,mode,fn)=>new Promise((ok,no)=>{const t=db.transaction(store,mode),r=fn(t.objectStore(store));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)});
 const all=s=>tx(s,'readonly',o=>o.getAll()), put=(s,v)=>tx(s,'readwrite',o=>o.put(v)), del=(s,id)=>tx(s,'readwrite',o=>o.delete(id));
 const persist=()=>{if(ride&&db&&!finishing){saveAt=Date.now();put('kv',ride).catch(()=>warn('Could not save the ride. Check free storage.'))}};
@@ -13,7 +13,7 @@ const persist=()=>{if(ride&&db&&!finishing){saveAt=Date.now();put('kv',ride).cat
 /* formatting */
 const dv=m=>(m/(S.du==='km'?1000:1609.344)).toFixed(2), sv=ms=>Math.round(ms*(S.su==='kmh'?3.6:2.23694)), su=()=>S.su==='kmh'?'km/h':'mph';
 function gaugeColor(speed){if(speed>75)return '#ef4444';if(speed<40)return '#ff7a1a';const t=(speed-40)/35,a=[255,122,26],b=[245,211,74];return '#'+a.map((v,i)=>Math.round(v+(b[i]-v)*t).toString(16).padStart(2,'0')).join('')}
-function updateGauge(mps){const speed=sv(mps||0),pct=Math.max(0,Math.min(1,speed/180)),angle=-90+pct*180,color=gaugeColor((mps||0)*3.6);const arc=$('gauge-progress'),needle=$('gauge-needle'),hub=$('gauge-hub');if(!arc||!needle||!hub)return;arc.style.stroke=color;arc.style.strokeDashoffset=String(352*(1-pct));arc.style.filter='drop-shadow(0 0 6px '+color+')';needle.style.transform='rotate('+angle+'deg)';hub.style.fill=color;$('speed-unit').textContent=su().toUpperCase();}
+function updateGauge(mps){const speed=sv(mps||0),pct=Math.max(0,Math.min(1,speed/110)),angle=pct*180,color=gaugeColor((mps||0)*3.6);const arc=$('gauge-progress'),needle=$('gauge-needle'),hub=$('gauge-hub');if(!arc||!needle||!hub)return;arc.style.stroke=color;arc.style.strokeDashoffset=String(352*(1-pct));arc.style.filter='drop-shadow(0 0 6px '+color+')';needle.style.transform='rotate('+angle+'deg)';hub.style.fill=color;$('speed-unit').textContent=su().toUpperCase();}
 const hms=ms=>{const s=Math.floor(ms/1000);return `${Math.floor(s/3600)}:${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`};
 const ll=p=>`${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`, when=t=>new Date(t).toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
 function toast(m){const t=$('toast');($('sheet').open?$('sheet'):document.body).append(t);t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',3000)}
@@ -96,6 +96,16 @@ $('psave').onclick=async()=>{const name=$('pname').value.trim();if(!name)return 
 $('pdel').onclick=async()=>{if(!confirm('Delete this location?'))return;await del('pins',editing.id);pins=await all('pins');$('sheet').close();drawPins();list()};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 
+/* fuel management */
+let editingFuel=null;
+const localInputDate=t=>{const d=new Date(t),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())};
+const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+function fuelSheet(f=null){editingFuel=f;$('fuel-title').textContent=f?'Edit fuel refill':'Add fuel refill';$('fuel-date').value=localInputDate(f?.date||Date.now());$('fuel-odo').value=f?.odometer??'';$('fuel-litres').value=f?.litres??'';$('fuel-paid').value=f?.paid??'';$('fuel-station').value=f?.station||'';$('fuel-notes').value=f?.notes||'';$('fuel-full').checked=f?.fullTank!==false;$('fuel-delete').hidden=!f;$('fuel-sheet').showModal()}
+$('fuel-add').onclick=()=>fuelSheet();
+$('fuel-save').onclick=async()=>{const date=new Date($('fuel-date').value).getTime(),odometer=Number($('fuel-odo').value),litres=Number($('fuel-litres').value),paid=Number($('fuel-paid').value);if(!Number.isFinite(date)||!Number.isFinite(odometer)||odometer<0||!Number.isFinite(litres)||litres<=0||!Number.isFinite(paid)||paid<=0)return toast('Enter a valid date, odometer, litres and amount');const f={id:editingFuel?.id||crypto.randomUUID(),date,odometer,litres,paid,station:$('fuel-station').value.trim(),notes:$('fuel-notes').value.trim(),fullTank:$('fuel-full').checked};try{await put('fuel',f);fuel=await all('fuel');$('fuel-sheet').close();fuelList();toast('Fuel refill saved')}catch{toast('Could not save fuel refill')}};
+$('fuel-delete').onclick=async()=>{if(!editingFuel||!confirm('Delete this fuel refill?'))return;await del('fuel',editingFuel.id);fuel=await all('fuel');$('fuel-sheet').close();fuelList();toast('Fuel refill deleted')};
+function fuelList(){const host=$('fuel-list');if(!host)return;host.innerHTML='';const ordered=[...fuel].sort((a,b)=>a.date-b.date),mileage=new Map();let baseline=null,litresSinceFull=0;for(const f of ordered){if(baseline===null){if(f.fullTank){baseline=f.odometer;litresSinceFull=0}continue}litresSinceFull+=Number(f.litres||0);if(f.fullTank){if(f.odometer>baseline&&litresSinceFull>0)mileage.set(f.id,(f.odometer-baseline)/litresSinceFull);baseline=f.odometer;litresSinceFull=0}}const spent=fuel.reduce((n,f)=>n+Number(f.paid||0),0),litres=fuel.reduce((n,f)=>n+Number(f.litres||0),0),vals=[...mileage.values()],avgMileage=vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null;$('fuel-spent').textContent=money(spent);$('fuel-summary').textContent=fuel.length+' refill'+(fuel.length===1?'':'s')+' · '+litres.toFixed(2)+' L total'+(avgMileage?' · '+avgMileage.toFixed(1)+' km/L average':'');if(!ordered.length){host.textContent='No fuel refills yet. Add your first refill to start tracking fuel expenses and mileage.';return}ordered.reverse().forEach(f=>{const b=document.createElement('button');b.className='card fuel-entry';b.innerHTML='<b>'+when(f.date)+' · '+money(f.paid)+'</b><small>'+f.odometer.toLocaleString('en-IN')+' km odometer · '+f.litres.toFixed(2)+' L · '+money(f.paid/f.litres)+'/L</small><small>'+esc(f.station||'Station not specified')+' · '+(f.fullTank?'Full tank':'Partial refill')+(mileage.has(f.id)?' · '+mileage.get(f.id).toFixed(1)+' km/L':'')+'</small>'+(f.notes?'<small>'+esc(f.notes)+'</small>':'');b.onclick=()=>fuelSheet(f);host.append(b)})}
+
 /* history */
 const avg=r=>r.moving?r.dist/(r.moving/1000):0;
 function item(html,fn){const b=document.createElement('button');b.className='card';b.style.cssText='text-align:left;margin-bottom:10px';b.innerHTML=html;b.onclick=fn;$('list').append(b)}
@@ -112,18 +122,18 @@ function button(text,fn,cls=''){const b=document.createElement('button');b.textC
 function detail(r){
   $('dinfo').innerHTML=`<h3>${when(r.start)}</h3><p>${esc(r.startPlace)} to ${esc(r.endPlace)}</p><p>${dv(r.dist)} ${S.du}. Moving ${hms(r.moving)}, total ${hms(r.end-r.start)}. Average ${sv(avg(r))}, maximum ${sv(r.max)} ${su()}.</p>`;
   showMap();const pts=drawRoute(dg,r);if(pts.length){dot(pts.at(-1),'#d63b3b','End').addTo(dg);dmap.fitBounds(L.latLngBounds(pts.map(p=>[p[0],p[1]])),{padding:[20,20],maxZoom:17})}else dmap.setView(map.getCenter(),5);
-  $('dbtn').innerHTML='';button('Export GPX',()=>gpx([r]));button('Delete ride',async()=>{if(!confirm('Delete this ride?'))return;await del('rides',r.id);rides=await all('rides');$('detail').close();list()},'bad');
+  $('dbtn').innerHTML='';button('Delete ride',async()=>{if(!confirm('Delete this ride?'))return;await del('rides',r.id);rides=await all('rides');$('detail').close();list()},'bad');
 }
 function place(p){
   $('dinfo').innerHTML=`<h3>${esc(p.name)}</h3><p>${esc(p.note)}</p><small>${when(p.date)}, ${ll(p)}</small>`;showMap();dot([p.lat,p.lng],'#ff7a1a',esc(p.name)).addTo(dg);dmap.setView([p.lat,p.lng],16);
   $('dbtn').innerHTML='';button('Directions in Apple Maps',()=>location.href=`https://maps.apple.com/?daddr=${p.lat},${p.lng}&dirflg=d`,'go');button('Edit or delete',()=>{$('detail').close();sheet(p)});
 }
 
-/* export */
-async function save(name,type,text){const f=new File([text],name,{type});try{if(navigator.canShare?.({files:[f]}))return await navigator.share({files:[f]})}catch(e){if(e.name==='AbortError')return}const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;a.click()}
-const gpx=rs=>save('motolog.gpx','application/gpx+xml',`<?xml version="1.0"?><gpx version="1.1" creator="MotoLog" xmlns="http://www.topografix.com/GPX/1/1">${rs.map(r=>`<trk><name>${esc(when(r.start))}</name>${r.segs.map(s=>`<trkseg>${s.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(p[2]).toISOString()}</time></trkpt>`).join('')}</trkseg>`).join('')}</trk>`).join('')}</gpx>`);
-$('gpx').onclick=()=>rides.length?gpx(rides):toast('No rides to export');
-$('csv').onclick=()=>{if(!rides.length)return toast('No rides to export');const q=v=>`"${String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')}"`;save('motolog.csv','text/csv',[['start','end','from','to','km','moving_s','total_s','avg_kmh','max_kmh'],...rides.map(r=>[new Date(r.start).toISOString(),new Date(r.end).toISOString(),r.startPlace,r.endPlace,(r.dist/1000).toFixed(2),Math.round(r.moving/1000),Math.round((r.end-r.start)/1000),(avg(r)*3.6).toFixed(1),(r.max*3.6).toFixed(1)])].map(x=>x.map(q).join(',')).join('\n'))};
+/* full backup export and import */
+async function save(name,type,content){const f=new File([content],name,{type});try{if(navigator.canShare?.({files:[f]}))return await navigator.share({files:[f]})}catch(e){if(e.name==='AbortError')return}const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
+$('backup-export').onclick=async()=>{try{const b={app:'MotoLog',version:1,exportedAt:new Date().toISOString(),settings:S,rides:await all('rides'),pins:await all('pins'),fuel:await all('fuel'),currentRide:await tx('kv','readonly',o=>o.get('current'))||null};await save('motolog-backup.json','application/json',JSON.stringify(b,null,2));toast('Backup exported')}catch(e){toast('Could not create backup')}};
+$('backup-import').onclick=()=>$('backup-file').click();
+$('backup-file').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const b=JSON.parse(await file.text());if(b.app!=='MotoLog'||b.version!==1||!Array.isArray(b.rides)||!Array.isArray(b.pins)||!Array.isArray(b.fuel)||![...b.rides,...b.pins,...b.fuel].every(x=>x&&typeof x==='object'&&x.id!==undefined))throw new Error('Invalid backup');if(!confirm('Import this MotoLog backup? This replaces rides, saved places, fuel records and the current ride on this device. Export a backup first if you want to keep current data.'))return;await new Promise((resolve,reject)=>{const t=db.transaction(['rides','pins','fuel','kv'],'readwrite');['rides','pins','fuel','kv'].forEach(n=>t.objectStore(n).clear());['rides','pins','fuel'].forEach(n=>b[n].forEach(x=>t.objectStore(n).put(x)));if(b.currentRide)t.objectStore('kv').put(b.currentRide);t.oncomplete=resolve;t.onerror=t.onabort=()=>reject(t.error)});rides=await all('rides');pins=await all('pins');fuel=await all('fuel');ride=b.currentRide||null;['du','su','sens','delay','theme'].forEach(k=>{if(b.settings&&b.settings[k]!==undefined)S[k]=b.settings[k];if($(k))$(k).value=S[k]});localStorage.setItem('motolog',JSON.stringify(S));theme();trail.clearLayers();if(ride){ride.gap=true;drawRoute(trail,ride)}drawPins();paint();list();fuelList();toast('Backup imported successfully')}catch(err){toast('Import failed: invalid or unreadable backup')}finally{e.target.value=''}};
 $('clear').onclick=async()=>{if(!confirm('Delete ALL ride history? This cannot be undone.'))return;await tx('rides','readwrite',o=>o.clear());rides=[];list();toast('History cleared')};
 
 /* settings and navigation */
@@ -132,12 +142,12 @@ Object.keys(S).forEach(k=>{$(k).value=S[k];$(k).onchange=e=>{S[k]=e.target.value
 $('ask').onclick=()=>navigator.geolocation.getCurrentPosition(g=>{$('perm').textContent='granted';onFix(g)},gpsError,{enableHighAccuracy:true});
 navigator.permissions?.query({name:'geolocation'}).then(s=>{$('perm').textContent=s.state;s.onchange=()=>$('perm').textContent=s.state}).catch(()=>{});
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{const v=b.dataset.v;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='view-'+v));
-  if(v==='home')$('view-home').append(mapEl);if(v==='map')$('view-map').prepend(mapEl);if(v==='history')list();setTimeout(()=>map.invalidateSize(),50)});
+  if(v==='home')$('view-home').append(mapEl);if(v==='map')$('view-map').prepend(mapEl);if(v==='history')list();if(v==='fuel')fuelList();setTimeout(()=>map.invalidateSize(),50)});
 $('recentre').onclick=()=>{follow=true;last?map.setView(last,17):startWatch()};
 (async()=>{theme();$('main').disabled=true;
-  try{db=await open();rides=await all('rides');pins=await all('pins');ride=await tx('kv','readonly',o=>o.get('current'))||null}catch{return warn('Storage unavailable. Leave Private Browsing and reload.')}
+  try{db=await open();rides=await all('rides');pins=await all('pins');fuel=await all('fuel');ride=await tx('kv','readonly',o=>o.get('current'))||null}catch{return warn('Storage unavailable. Leave Private Browsing and reload.')}
   $('main').disabled=false;navigator.storage?.persist?.();
   if(ride){ride.gap=true;drawRoute(trail,ride);toast('Ride restored. Distance during the gap was not recorded.');wake()}
-  drawPins();paint();list();startWatch();
+  drawPins();paint();list();fuelList();startWatch();
   navigator.serviceWorker?.register('sw.js').catch(()=>{});
 })();
