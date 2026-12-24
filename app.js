@@ -104,7 +104,46 @@ function fuelSheet(f=null){editingFuel=f;$('fuel-title').textContent=f?'Edit fue
 $('fuel-add').onclick=()=>fuelSheet();
 $('fuel-save').onclick=async()=>{const date=new Date($('fuel-date').value).getTime(),odometer=Number($('fuel-odo').value),litres=Number($('fuel-litres').value),paid=Number($('fuel-paid').value);if(!Number.isFinite(date)||!Number.isFinite(odometer)||odometer<0||!Number.isFinite(litres)||litres<=0||!Number.isFinite(paid)||paid<=0)return toast('Enter a valid date, odometer, litres and amount');const f={id:editingFuel?.id||crypto.randomUUID(),date,odometer,litres,paid,station:$('fuel-station').value.trim(),notes:$('fuel-notes').value.trim(),fullTank:$('fuel-full').checked};try{await put('fuel',f);fuel=await all('fuel');$('fuel-sheet').close();fuelList();toast('Fuel refill saved')}catch{toast('Could not save fuel refill')}};
 $('fuel-delete').onclick=async()=>{if(!editingFuel||!confirm('Delete this fuel refill?'))return;await del('fuel',editingFuel.id);fuel=await all('fuel');$('fuel-sheet').close();fuelList();toast('Fuel refill deleted')};
-function fuelList(){const host=$('fuel-list');if(!host)return;host.innerHTML='';const ordered=[...fuel].sort((a,b)=>a.date-b.date),mileage=new Map();let baseline=null,litresSinceFull=0;for(const f of ordered){if(baseline===null){if(f.fullTank){baseline=f.odometer;litresSinceFull=0}continue}litresSinceFull+=Number(f.litres||0);if(f.fullTank){if(f.odometer>baseline&&litresSinceFull>0)mileage.set(f.id,(f.odometer-baseline)/litresSinceFull);baseline=f.odometer;litresSinceFull=0}}const spent=fuel.reduce((n,f)=>n+Number(f.paid||0),0),litres=fuel.reduce((n,f)=>n+Number(f.litres||0),0),vals=[...mileage.values()],avgMileage=vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null;$('fuel-spent').textContent=money(spent);$('fuel-summary').textContent=fuel.length+' refill'+(fuel.length===1?'':'s')+' · '+litres.toFixed(2)+' L total'+(avgMileage?' · '+avgMileage.toFixed(1)+' km/L average':'');if(!ordered.length){host.textContent='No fuel refills yet. Add your first refill to start tracking fuel expenses and mileage.';return}ordered.reverse().forEach(f=>{const b=document.createElement('button');b.className='card fuel-entry';b.innerHTML='<b>'+when(f.date)+' · '+money(f.paid)+'</b><small>'+f.odometer.toLocaleString('en-IN')+' km odometer · '+f.litres.toFixed(2)+' L · '+money(f.paid/f.litres)+'/L</small><small>'+esc(f.station||'Station not specified')+' · '+(f.fullTank?'Full tank':'Partial refill')+(mileage.has(f.id)?' · '+mileage.get(f.id).toFixed(1)+' km/L':'')+'</small>'+(f.notes?'<small>'+esc(f.notes)+'</small>':'');b.onclick=()=>fuelSheet(f);host.append(b)})}
+function fuelIntervals(){
+  const ordered=[...fuel].sort((a,b)=>a.date-b.date),intervals=[];
+  let baseline=null,litresSinceFull=0,costSinceFull=0;
+  for(const f of ordered){
+    if(baseline===null){if(f.fullTank){baseline=f.odometer;litresSinceFull=0;costSinceFull=0}continue}
+    litresSinceFull+=Number(f.litres||0);costSinceFull+=Number(f.paid||0);
+    if(f.fullTank){
+      const km=Number(f.odometer)-Number(baseline);
+      if(km>0&&litresSinceFull>0)intervals.push({id:f.id,date:f.date,km,litres:litresSinceFull,cost:costSinceFull,mileage:km/litresSinceFull,costPerKm:costSinceFull/km});
+      baseline=f.odometer;litresSinceFull=0;costSinceFull=0;
+    }
+  }
+  return intervals;
+}
+function fuelDashboard(intervals){
+  const host=$('fuel-dashboard'),spent=fuel.reduce((n,f)=>n+Number(f.paid||0),0),now=new Date();
+  const monthSpend=fuel.filter(f=>{const d=new Date(f.date);return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()}).reduce((n,f)=>n+Number(f.paid||0),0);
+  const totalKm=intervals.reduce((n,x)=>n+x.km,0),totalLitres=intervals.reduce((n,x)=>n+x.litres,0),intervalCost=intervals.reduce((n,x)=>n+x.cost,0);
+  const average=totalLitres?totalKm/totalLitres:null,last=intervals.at(-1),best=intervals.length?Math.max(...intervals.map(x=>x.mileage)):null,costPerKm=totalKm?intervalCost/totalKm:null;
+  if(!fuel.length){host.innerHTML='<div class="fuel-empty">Your fuel economy and spending insights will appear here after you record refills.</div>';return}
+  const metric=(label,value)=>'<div class="fuel-metric"><small>'+label+'</small><div class="big">'+value+'</div></div>';
+  host.innerHTML='<div class="fuel-section-title">Fuel economy</div><div class="fuel-metrics">'+
+    metric('Average mileage',average?average.toFixed(1)+' km/L':'—')+
+    metric('Latest mileage',last?last.mileage.toFixed(1)+' km/L':'—')+
+    metric('Best mileage',best?best.toFixed(1)+' km/L':'—')+
+    metric('Fuel cost / km',costPerKm?money(costPerKm):'—')+
+    metric('This month',money(monthSpend))+
+    metric('Total distance tracked',totalKm?totalKm.toFixed(0)+' km':'—')+
+    '</div>'+
+    (intervals.length?'<div class="fuel-chart"><b>Recent mileage</b>'+intervals.slice(-6).reverse().map(x=>'<div class="fuel-chart-row"><span>'+new Date(x.date).toLocaleDateString([],{day:"2-digit",month:"short"})+'</span><div class="fuel-bar"><span style="width:'+Math.max(4,Math.min(100,(x.mileage/Math.max(...intervals.map(y=>y.mileage)))*100))+'%"></span></div><b>'+x.mileage.toFixed(1)+'</b></div>')+'</div>':'<div class="fuel-empty">Complete a full-tank-to-full-tank cycle to see accurate mileage and cost-per-kilometre figures.</div>');
+}
+function fuelList(){
+  const host=$('fuel-list');if(!host)return;host.innerHTML='';
+  const ordered=[...fuel].sort((a,b)=>a.date-b.date),intervals=fuelIntervals(),mileage=new Map(intervals.map(x=>[x.id,x.mileage]));
+  const spent=fuel.reduce((n,f)=>n+Number(f.paid||0),0),litres=fuel.reduce((n,f)=>n+Number(f.litres||0),0);
+  $('fuel-spent').textContent=money(spent);$('fuel-summary').textContent=fuel.length+' refill'+(fuel.length===1?'':'s')+' · '+litres.toFixed(2)+' L total';
+  fuelDashboard(intervals);
+  if(!ordered.length){host.textContent='No fuel refills yet. Add your first refill to start tracking fuel expenses and mileage.';return}
+  ordered.reverse().forEach(f=>{const b=document.createElement('button');b.className='card fuel-entry';b.innerHTML='<b>'+when(f.date)+' · '+money(f.paid)+'</b><small>'+f.odometer.toLocaleString('en-IN')+' km odometer · '+f.litres.toFixed(2)+' L · '+money(f.paid/f.litres)+'/L</small><small>'+esc(f.station||'Station not specified')+' · '+(f.fullTank?'Full tank':'Partial refill')+(mileage.has(f.id)?' · '+mileage.get(f.id).toFixed(1)+' km/L':'')+'</small>'+(f.notes?'<small>'+esc(f.notes)+'</small>':'');b.onclick=()=>fuelSheet(f);host.append(b)})
+}
 
 /* history */
 const avg=r=>r.moving?r.dist/(r.moving/1000):0;
