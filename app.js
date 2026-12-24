@@ -123,7 +123,7 @@ function fuelDashboard(intervals){
   const monthSpend=fuel.filter(f=>{const d=new Date(f.date);return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()}).reduce((n,f)=>n+Number(f.paid||0),0);
   const totalKm=intervals.reduce((n,x)=>n+x.km,0),totalLitres=intervals.reduce((n,x)=>n+x.litres,0),intervalCost=intervals.reduce((n,x)=>n+x.cost,0);
   const average=totalLitres?totalKm/totalLitres:null,last=intervals.at(-1),best=intervals.length?Math.max(...intervals.map(x=>x.mileage)):null,costPerKm=totalKm?intervalCost/totalKm:null;
-  if(!fuel.length){host.innerHTML='<div class="fuel-empty">Your fuel economy and spending insights will appear here after you record refills.</div>';return}
+  if(!fuel.length){host.innerHTML='';return}
   const metric=(label,value)=>'<div class="fuel-metric"><small>'+label+'</small><div class="big">'+value+'</div></div>';
   host.innerHTML='<div class="fuel-section-title">Fuel economy</div><div class="fuel-metrics">'+
     metric('Average mileage',average?average.toFixed(1)+' km/L':'—')+
