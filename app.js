@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let db,ride=null,pins=[],rides=[],last=null,prev=null,watch=null,follow=true,tab='rides',editing=null,lock=null,slowSince=0,fastHits=0,moving=false,tickAt=Date.now(),saveAt=0,finishing=false;
+let db,ride=null,pins=[],rides=[],last=null,prev=null,watch=null,follow=true,tab='rides',editing=null,lock=null,slowSince=0,fastHits=0,moving=false,tickAt=Date.now(),saveAt=0,finishing=false,currentSpeed=0;
 const S={du:'km',su:'kmh',sens:'5',delay:'30',theme:'dark'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('motolog')||'{}'))}catch{}
 
@@ -43,7 +43,7 @@ function onFix(g){
     if(d/dt>70&&dt<30){warn('GPS jump ignored.');return}
     if(v===null)v=d>Math.max(5,p.acc/2)?d/dt:0;
     if(dt>30&&ride)ride.gap=true}
-  v=v||0;prev=last=p;warn('');
+  v=v||0;currentSpeed=v;prev=last=p;warn('');
   me.setLatLng(p).addTo(map);if(follow)map.setView(p,Math.max(map.getZoom(),16));
   $('pos').textContent=`${ll(p)} (±${Math.round(p.acc)} m)`;$('spd').textContent=sv(v);updateGauge(v);
   if(!ride)return;
@@ -60,7 +60,7 @@ function onFix(g){
   if(Date.now()-saveAt>3000)persist();paint();
 }
 setInterval(()=>{const now=Date.now(),dt=now-tickAt;tickAt=now;
-  if(last&&now-last.t>Math.max(15000,S.delay*1000)){moving=false;fastHits=0;$('spd').textContent=0;updateGauge(0);if(ride)warn('No recent GPS fix. Moving timer paused.')}
+  if(last&&now-last.t>Math.max(15000,S.delay*1000)){moving=false;fastHits=0;$('spd').textContent=0;currentSpeed=0;updateGauge(0);if(ride)warn('No recent GPS fix. Moving timer paused.')}
   if(ride&&moving&&!ride.manual&&dt<5000)ride.moving+=dt;
   if(ride&&now-saveAt>5000)persist();paint()},1000);
 
@@ -69,7 +69,7 @@ function paint(){
   const st=$('status'),on=ride&&moving&&!ride.manual;st.className=ride?(on?'active':'paused'):'';
   st.textContent=!ride?'Ready to ride':on?'RIDE ACTIVE':ride.manual?'RIDE PAUSED (manual)':'RIDE PAUSED';
   $('dl').textContent=`Distance (${S.du})`;$('sl').textContent=`Speed (${su()})`;
-  $('dist').textContent=dv(ride?.dist||0);$('mov').textContent=hms(ride?.moving||0);updateGauge(last?.speed>=0&&last?.speed!==null?last.speed:0);$('tot').textContent=hms(ride?Date.now()-ride.start:0);
+  $('dist').textContent=dv(ride?.dist||0);$('mov').textContent=hms(ride?.moving||0);updateGauge(currentSpeed);$('tot').textContent=hms(ride?Date.now()-ride.start:0);
   $('main').textContent=ride?'FINISH RIDE':'START RIDE';$('pause').hidden=!ride;$('pause').textContent=ride?.manual?'Resume':'Pause';
   $('startinfo').textContent=ride?`${when(ride.start)}, ${ride.startPlace||'locating…'}`:'Not started';
 }
